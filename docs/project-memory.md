@@ -8,6 +8,11 @@
 - `label_set.py` + `/label.html`: blind queue from jev-observations.db + bot.db (released votes,
   later bans); labels frozen to separate `LABEL_SET_PATH` (default `data/label-set.db`).
   Queue/metrics semantics in `docs/jev-online-observation.md` "WebUI 标注台".
+- Deployed 2026-11-28 01:27 HK: prod HEAD `3467f66` (source `04df80e`), backup
+  `data/backups/pre-label-set-20261127-172700`; existing jev/vision rows extended to 30 days.
+  First queue: 217 pending (released 2, disagreement 47, allow-then-banned 48, visual 43,
+  review 67, random 41). Rollout scripts: `data/label-rollout/` (package/deploy/smoke; next base
+  `04df80e`, expected prod head `3467f66`; only `src/` is baseline-checked, prod docs drift).
 - Pitfalls: `apply_patch`/`exec_command` drop large payloads (empty `{}` args) -> write big
   files in ~60-line chunks via `[IO.File]::AppendAllText(..., [Text.UTF8Encoding]::new($false))`.
   WebUIApi reads every STATIC_FILES entry at init, so a missing static file crashes startup.
