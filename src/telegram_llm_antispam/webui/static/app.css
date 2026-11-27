@@ -87,6 +87,7 @@ button:disabled { cursor: default; opacity: 0.5; }
 }
 
 .top-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.top-actions { display: flex; gap: 16px; align-items: baseline; }
 .top h1 { margin: 0; font-size: 20px; font-weight: 650; letter-spacing: 0.02em; }
 
 .summary { margin: 4px 0 10px; color: var(--hint); font-size: 13px; }

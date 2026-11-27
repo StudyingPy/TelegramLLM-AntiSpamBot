@@ -272,7 +272,9 @@
     el.top = h("header", { class: "top" },
       h("div", { class: "top-row" },
         h("h1", { text: "指纹复核台" }),
-        h("button", { class: "btn btn--link", type: "button", text: "刷新", onclick: refreshAll })),
+        h("div", { class: "top-actions" },
+          h("a", { class: "btn btn--link", href: "label.html", text: "标注台" }),
+          h("button", { class: "btn btn--link", type: "button", text: "刷新", onclick: refreshAll }))),
       el.summary, el.tabs);
 
     el.search = h("input", {

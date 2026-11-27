@@ -13,15 +13,29 @@ bot keeps polling without the WebUI.
 from __future__ import annotations
 
 import logging
+import sqlite3
 from typing import Any
 
 from aiohttp import web
 
+from ..label_set import LabelSet
 from .api import MAX_BODY_BYTES, ApiRequest, WebUIApi
 from .auth import SessionStore
 
 
 logger = logging.getLogger(__name__)
+
+
+def build_label_set(settings: Any) -> LabelSet | None:
+    """Labelling reads Jev observations; without them the page reports itself unavailable."""
+    if getattr(settings, "jev_mode", "off") == "off":
+        return None
+    try:
+        return LabelSet(settings.jev_observation_path, settings.database_path,
+                        settings.label_set_path)
+    except (OSError, ValueError, sqlite3.Error) as exc:
+        logger.error("WebUI labelling disabled: %s", exc)
+        return None
 
 
 def build_api(settings: Any, db: Any) -> WebUIApi:
@@ -31,6 +45,7 @@ def build_api(settings: Any, db: Any) -> WebUIApi:
         reviewer_user_id=settings.fingerprint_review_user_id,
         init_data_max_age_seconds=settings.webui_init_data_max_age_seconds,
         sessions=SessionStore(idle_ttl_seconds=settings.webui_session_ttl_seconds),
+        labels=build_label_set(settings),
     )
 
 

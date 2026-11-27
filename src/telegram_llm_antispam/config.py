@@ -150,6 +150,7 @@ class Settings:
     jev_retention_days: int = 7
     jev_observe_local_bypass: bool = False
     jev_observation_path: Path = Path("data/jev-observations.db")
+    label_set_path: Path = Path("data/label-set.db")
 
     recent_context_retention_seconds: int = 86_400
     recent_context_max_messages: int = 6
@@ -265,6 +266,7 @@ class Settings:
             jev_retention_days=_env_int("JEV_RETENTION_DAYS", 7),
             jev_observe_local_bypass=_env_bool("JEV_OBSERVE_LOCAL_BYPASS", False),
             jev_observation_path=Path(os.getenv("JEV_OBSERVATION_PATH", "data/jev-observations.db")),
+            label_set_path=Path(os.getenv("LABEL_SET_PATH", "data/label-set.db")),
             recent_context_retention_seconds=_env_int(
                 "RECENT_CONTEXT_RETENTION_SECONDS", 86_400
             ),

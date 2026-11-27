@@ -25,6 +25,10 @@ ERRORS = {
     "too_many_items": "一次最多可选择 {limit} 条。",
     "duplicate_items": "所选项目有重复，请刷新后重新选择。",
     "server_not_configured": "复核台尚未配置完成，请联系管理员。",
+    "labels_unavailable": "标注台尚未启用，请确认模型观察库已开启。",
+    "observation_not_found": "该样本不存在或已过期。",
+    "observation_changed": "样本内容已变化，请刷新后重新标注。",
+    "invalid_label": "标注内容无效，请选择消息标签和资料标签。",
     "internal": "服务器内部错误，请稍后重试。",
 }
 
@@ -51,6 +55,8 @@ FIELD_LABELS = {
     "version": "版本标记",
     "init_data": "登录信息",
     "id": "编号",
+    "payload_hash": "样本校验值",
+    "note": "备注",
 }
 
 ITEM_RESULTS = {

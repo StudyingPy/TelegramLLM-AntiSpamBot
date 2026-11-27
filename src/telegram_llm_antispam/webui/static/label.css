@@ -1,0 +1,58 @@
+/* 标注台 — layered on app.css variables. */
+
+.lb-actions { display: flex; gap: 16px; align-items: baseline; }
+
+.lb-metrics { margin: 0 0 10px; font-size: 13px; color: var(--hint); }
+.lb-metrics summary { cursor: pointer; }
+.lb-table { width: 100%; margin: 6px 0; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.lb-table th, .lb-table td { padding: 4px 6px; border-bottom: 1px solid var(--rule); text-align: right; }
+.lb-table th:nth-child(-n+2), .lb-table td:nth-child(-n+2) { text-align: left; }
+.lb-table td { color: var(--text); }
+
+.lb-pane { max-width: 760px; margin: 0 auto; padding: 12px 0 32px; }
+.lb-list { list-style: none; margin: 0; padding: 0 12px; display: grid; gap: 8px; }
+.lb-row {
+  display: grid; gap: 4px; width: 100%; padding: 10px 12px; text-align: left;
+  background: var(--bg); border: 1px solid var(--rule); border-radius: var(--radius-m);
+}
+.lb-badges { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.lb-badge {
+  display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px;
+  background: var(--surface); color: var(--hint);
+}
+.lb-badge--spam { background: var(--danger); color: #fff; }
+.lb-badge--ham { background: var(--ham); color: #fff; }
+.lb-badge--unknown { background: var(--warn); color: #fff; }
+.lb-badge--not_applicable { background: var(--surface); color: var(--hint); }
+.lb-preview { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lb-detail { padding: 12px 12px 32px; display: grid; gap: 12px; }
+.lb-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: baseline; }
+.lb-section, .lb-form, .lb-reveal {
+  background: var(--bg); border: 1px solid var(--rule); border-radius: var(--radius-m); padding: 12px;
+}
+.lb-section h2, .lb-form h2, .lb-reveal h2 { margin: 0 0 8px; font-size: 15px; font-weight: 600; }
+.lb-text {
+  margin: 0 0 6px; padding: 8px 10px; background: var(--surface); border-radius: var(--radius-s);
+  font: inherit; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.lb-kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0 0 6px; }
+.lb-kv dt { color: var(--hint); }
+.lb-kv dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.lb-links, .lb-recent { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.lb-url { overflow-wrap: anywhere; }
+.lb-warn { margin: 6px 0; color: var(--warn); font-size: 13px; }
+
+.lb-form { display: grid; gap: 8px; }
+.lb-q { margin: 4px 0 0; color: var(--hint); font-size: 13px; }
+.lb-choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.lb-choice {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px;
+  border: 1px solid var(--rule); border-radius: 999px; cursor: pointer;
+}
+.lb-choice:has(input:checked) { border-color: var(--accent); background: var(--surface); }
+.lb-check { display: flex; gap: 8px; align-items: center; font-size: 14px; }
+.lb-note {
+  width: 100%; padding: 8px 10px; font: inherit; color: var(--text); background: var(--surface);
+  border: 1px solid var(--rule); border-radius: var(--radius-s); resize: vertical;
+}
+.lb-reveal { display: grid; gap: 10px; border-color: var(--accent); }

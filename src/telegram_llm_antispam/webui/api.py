@@ -25,6 +25,7 @@ from ..webui_store import (
     LIBRARY_SORTS, MAX_PAGE_SIZE, REVIEW_VIEW_STATUSES, LibraryFilters, RequestIdConflict,
 )
 from ..fingerprint_store import REVIEW_TRANSITIONS
+from ..label_set import LabelError
 from . import text
 from .auth import InitDataError, SessionStore, verify_init_data
 
@@ -40,6 +41,9 @@ STATIC_FILES = {
     "/index.html": ("index.html", "text/html; charset=utf-8"),
     "/static/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/static/app.css": ("app.css", "text/css; charset=utf-8"),
+    "/label.html": ("label.html", "text/html; charset=utf-8"),
+    "/static/label.js": ("label.js", "text/javascript; charset=utf-8"),
+    "/static/label.css": ("label.css", "text/css; charset=utf-8"),
 }
 # Telegram Web (web.telegram.org) embeds Mini Apps in an iframe; native clients use a
 # WebView. No inline script or style is allowed; the Telegram SDK is the only remote script.
@@ -57,6 +61,8 @@ BASE_HEADERS = {
 REQUEST_ID_RE = re.compile(r"[A-Za-z0-9_-]{8,64}")
 VERSION_RE = re.compile(r"[0-9a-f]{16}")
 CODE_RE = re.compile(r"[a-z0-9_]{1,40}")
+PAYLOAD_HASH_RE = re.compile(r"[0-9a-f]{64}")
+LABEL_ERROR_STATUS = {"observation_not_found": 404, "observation_changed": 409, "invalid_label": 400}
 
 
 @dataclass(frozen=True, slots=True)
@@ -171,8 +177,10 @@ class WebUIApi:
         self, *, db: Any, bot_token: str | None, reviewer_user_id: int,
         init_data_max_age_seconds: int, sessions: SessionStore,
         static_dir: Path = STATIC_DIR, clock: Callable[[], float] | None = None,
+        labels: Any = None,
     ) -> None:
         self._db = db
+        self._labels = labels
         self._bot_token = bot_token or ""
         self._reviewer_user_id = reviewer_user_id
         self._max_age = max(30, init_data_max_age_seconds)
@@ -193,6 +201,11 @@ class WebUIApi:
             ("GET", re.compile(r"/api/fingerprints/([0-9]{1,18})"), self._get_fingerprint, True),
             ("POST", re.compile(r"/api/fingerprints/([0-9]{1,18})/delete"),
              self._delete_fingerprint, True),
+            ("GET", re.compile(r"/api/labels/summary"), self._label_summary, True),
+            ("GET", re.compile(r"/api/labels/queue"), self._label_queue, True),
+            ("GET", re.compile(r"/api/labels/done"), self._label_done, True),
+            ("GET", re.compile(r"/api/labels/items/([0-9a-f]{32})"), self._label_get, True),
+            ("POST", re.compile(r"/api/labels/items/([0-9a-f]{32})"), self._label_save, True),
         ]
 
     # ------------------------------------------------------------- entry point
@@ -451,3 +464,52 @@ class WebUIApi:
             "request_id": request_id, "replayed": outcome["replayed"], "result": result,
             "fingerprint": self._db.webui_get_fingerprint(int(fingerprint_id)),
         })
+
+    # ------------------------------------------------------------ labelling
+
+    def _label_set(self):
+        if self._labels is None:
+            raise HttpError(503, "labels_unavailable")
+        return self._labels
+
+    def _label_summary(self, _request, _session) -> ApiResponse:
+        return _json_response(200, self._label_set().summary())
+
+    def _label_queue(self, request: ApiRequest, _session) -> ApiResponse:
+        offset, limit = self._page(_Query(request.query_string))
+        items, total = self._label_set().list_pending(offset=offset, limit=limit)
+        return _json_response(200, {"items": items, "total": total,
+                                    "offset": offset, "limit": limit})
+
+    def _label_done(self, request: ApiRequest, _session) -> ApiResponse:
+        offset, limit = self._page(_Query(request.query_string))
+        items, total = self._label_set().list_labeled(offset=offset, limit=limit)
+        return _json_response(200, {"items": items, "total": total,
+                                    "offset": offset, "limit": limit})
+
+    def _label_get(self, _request, _session, observation_id: str) -> ApiResponse:
+        item = self._label_set().get(observation_id)
+        if item is None:
+            raise HttpError(404, "observation_not_found")
+        return _json_response(200, {"item": item})
+
+    def _label_save(self, request: ApiRequest, session, observation_id: str) -> ApiResponse:
+        labels = self._label_set()
+        payload = self._json_body(request)
+        payload_hash = payload.get("payload_hash")
+        if not isinstance(payload_hash, str) or not PAYLOAD_HASH_RE.fullmatch(payload_hash):
+            raise _bad("payload_hash")
+        note = payload.get("note", "")
+        if not isinstance(note, str):
+            raise _bad("note")
+        try:
+            item = labels.save(
+                observation_id, payload_hash=payload_hash, reviewer_id=session.user_id,
+                message_label=payload.get("message_label"),
+                profile_label=payload.get("profile_label"),
+                evidence_sufficient=payload.get("evidence_sufficient"), note=note,
+            )
+        except LabelError as error:
+            raise HttpError(LABEL_ERROR_STATUS.get(error.code, 400), error.code) from error
+        logger.info("WebUI label saved for observation %s by %s", observation_id, session.user_id)
+        return _json_response(200, {"item": item})

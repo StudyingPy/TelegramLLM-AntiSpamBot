@@ -1,5 +1,286 @@
 # Project Memory
 
+## Label set / WebUI 标注台 (2026-11-28 Hong Kong)
+
+- Step 1 of the Jev evaluation plan: collect human gold before changing Jev's role.
+  Prod `.env` now `JEV_RETENTION_DAYS=30`, `VISION_RETENTION_DAYS=30` (backup
+  `.env.bak-20261127-164214-retention`); rows inserted earlier keep their 7-day `expires_at`.
+- `label_set.py` + `/label.html`: blind queue from jev-observations.db + bot.db (released votes,
+  later bans); labels frozen to separate `LABEL_SET_PATH` (default `data/label-set.db`).
+  Queue/metrics semantics in `docs/jev-online-observation.md` "WebUI 标注台".
+- Pitfalls: `apply_patch`/`exec_command` drop large payloads (empty `{}` args) -> write big
+  files in ~60-line chunks via `[IO.File]::AppendAllText(..., [Text.UTF8Encoding]::new($false))`.
+  WebUIApi reads every STATIC_FILES entry at init, so a missing static file crashes startup.
+  User-facing WebUI text may only contain ASCII words Telegram/JSON (test enforced).
+
+## Read-only Jev/MiMo/visual audit (2026-11-27 Hong Kong)
+
+- Reusable scripts (ignored): `data/prod-audit-20261127/analyze.py` (bot.db action_log
+  layered by period x visual x update_type, released votes, later-banned users) and
+  `jev_disagree.py` (jev-observations.db texts/Bio for Jev/MiMo disagreements). Run with
+  `Get-Content -Raw ... | ssh OP-JP-Own "cd /opt/telegram-llm-antispam-bot && sudo -u antispambot .venv/bin/python -"`.
+  Jev sidecar keeps full state only 7 days (JEV_RETENTION_DAYS, max 30); action_log keeps
+  noul/MiMo/visual metadata permanently but no body for allow rows.
+- Since v3 (11-15 18:56 HK): text-only messages Jev+ given MiMo+ 94% (473/501), Jev+ given
+  MiMo- 3.5%; no v3 regression on text. Visual-ok rows: Jev+ given MiMo+ only 17% (15/89);
+  profile-only visual 1/50. Joins: Jev never positive (structural). Visual failure falls back
+  to Jev-only -> 31/34 REVIEW. "Jev failed" = evidence moved to images/profile Jev can't see.
+- MiMo blind spot: no-link earning/collection recruitment ("有没有人能收米 一天一万") MiMo
+  .30-.40 benign, Jev .6-.88; 26 Jev+/MiMo- in 7 days, ~22 look like real spam, 16 users later
+  banned. Also body "1" + money-recruitment Bio allowed by MiMo (.18-.30).
+- FP sources since 11-01: visual_profile/visual_message votes released by admin 4; fingerprint
+  withdraw_vote kept despite MiMo benign .82-.95 (S1305/S1537/S1541, messages deleted).
+  Jev overreach examples: "换流量吗", "美区住宅流量 不要米". None of this is human-gold Recall.
+
+## Selective visuals / Jev v3 (2026-11-15, deployed18:56 Hong Kong)
+
+- User requested no visual model for messages without visual content except
+  necessary avatar checks. Removed default "untrusted OR short text" profile
+  inspection. New `vision_routing.profile_inspection_reason`: direct own-profile
+  pointer, untrusted exact short recruitment, or <=8-char ambiguous text with
+  current profile's advertising/CTA wording. Premium/newness/generic Bio links
+  alone don't trigger. Verified giveaways/quoted-code don't trigger profile-only
+  inspection; genuine body custom emoji/media still do. Regular Unicode emoji
+  aren't custom emoji. Body media no longer implicitly downloads a generic avatar.
+- Profile/status ads without any textual routing signal can be missed by this
+  deliberately selective policy; don't promise exhaustive avatar scanning.
+  Binding sidecar records `routing` with body_media/profile_reason. Same gate
+  applies to shadow submission, though production remains direct enforce3 groups.
+- Jev policy `telegram-message-evidence-zh-v3`, Questions hash
+  `ac682b0592b43d4c76e63fa836fd6d02f7f0079f564764275efce0543b843558`.
+  Clarifies no-link recruitment/obfuscated pay, behavior plus OWN profile,
+  verified lottery keywords, and Jev's text-only limits. Keeps native Noul/Choice,
+  full original payload, Jev-first/independent MiMo, model/thresholds unchanged.
+  Frozen v2 is `SHORT_ZH_QUESTIONS`, old `short_zh_full` experiment hash preserved;
+  new lab variant `evidence_zh_full`. Legacy Questions also unchanged.
+- Final14 synthetic cases/28 successful requests v2/v3: obfuscated collection
+  .80ads->.92scam; verified giveaway.68ads->.37benign. Repeated own-profile lure
+  stillads but.83->.73, not universal score improvement. No human-gold accuracy
+  claim. Probe first failed saving results: chown temporary stage toantispambot
+  BEFORE runuser scripts write there. Fixed and reran; no Telegram actions.
+- Source1efb74e pushed; productiona04f838 from3551bdd.508 tests/scoped Ruff passed.
+  Linux offline pure-text skip/necessary-avatar/v3 hash/retry/collection-rule
+  smokes and pip-check passed.9 installed files verified, .env byte-identical,
+  service active/NRestarts0, polling restored, local/public health and sidecarOK.
+- Recovery `/opt/telegram-llm-antispam-bot/data/backups/pre-visual-routing-20261115-105653-367158/`
+  contains source/env/3 consistent SQLite backups. Don't restore old live DB for
+  code-only rollback. Ignored helper `package_missfix.py` nowbase18753bc,
+  expected3551bdd, outputdata/visual-routing; deploy stage is
+  `/tmp/antispam-visual-routing-20261115`. Audit/probe results stay private/ignored.
+- Post-deploy isolated real smoke19605ms: ordinary text+Unicode emoji bindNone
+  and zero extra Bot lookups; synthetic short lure routes via
+  short_recruitment_needs_profile,5 real avatar/status frames, JevOK/MiMo visualOK,
+  calculatedBAN.90. Temporary sidecars only, no actual group ban/message sent.
+
+## Bounded visual failure recovery (2026-11-15, deployed18:05 Hong Kong)
+
+- User's17:20 visual_review_unavailable report repeats historical129177;17:30
+  129179 succeeded. Before new change, post17:46 real records26030/26032/26034/
+  26035 all visualOK, including three bans. Don't imply the old failure recurred.
+- Source18753bc pushed; server3551bdd from40d4797. Visual `_judge` now retries
+  once for bad/empty/truncated JSON/schema/API envelope, transport/timeout and
+  HTTP408/429/500/502/503/504. Same original images/input, no Jev/previous answer
+  contamination. Truncation retry3600 tokens; otherwise2400. Shared deadline95%
+  of configured timeout, first attempt60%, cancellation propagates; concurrency
+  and daily budgets preserved, including reserving retry. No retry for refusal,
+  content_filter, auth or402. Download/decode failures aren't covered by this retry.
+- Persist bounded per-attempt diagnostics only. Failed visual metadata surfaces
+  error_type/HTTP/attempt_count in admin notices. Jev-only fallback with failed
+  visuals says Jev is text-only, not that it reviewed image content. Existing
+  review/ban boundaries retained; API failure isn't evidence of advertising.
+- Full487 tests, scoped Ruff, Linux offline retry smoke and pip-check passed.
+  All4 deployed files verified; env byte-identical, enforce3 groups, service
+  active/NRestarts0 and polling restored, local/public healthOK, sidecar quickcheckOK.
+- Recovery: `/opt/telegram-llm-antispam-bot/data/backups/pre-visual-retry-20261115-100540-833881/`.
+  Source/env and3 SQLite backups verified. Don't restore historical live DB for
+  code-only rollback. Ignored `data/vision-rollout/package_missfix.py` now builds
+  fromb094fa5, expected prod40d4797, outputdata/visual-retry; deploy helper now
+  uses `/tmp/antispam-visual-retry-20261115` (old helper names retained).
+- Post-deploy isolated real read-only assets -> Jev -> MiMo smoke passed35088ms,
+  5 avatar/status images, primaryOK/visualOK, expected profile-only vote.84.
+  Temporary sidecars only, no group actions; production PID remained stable.
+
+## Collection-job audit / visual parser hotfix (2026-11-15, deployed)
+
+- User's screenshot is16:22, before17:10 visual rollout. Exact action rows26005/
+  26006 were votes atMiMo.82, independent Jev scam .91/.90. First author was later
+  auto-banned at16:34 via repeat-open-vote (rows26008/26009), with message cleanup.
+- Implemented narrow post-model `corroborated_financial_recruitment`: complete
+  short WeChat collection-job + >=1000 daily pay, Jev scam>=.90 and independent
+  MiMo spam>=.80. Keep actual .82 score; do not lower global .85 or treat Jev-only
+  as corroboration. Trusted/giveaway/profile-only visual cases excluded, as are
+  Telegram blockquote/expandable_blockquote/pre/code entities.
+- Actual first production visual record129177 failedJSONDecodeError after4
+  body_layout frames+avatar. Original response/finish reason was not retained;
+  do not invent whether it was fences/truncation. Can't reconstruct its original
+  custom-emoji files from hashes. New parser reuses robust JSON cleanup, accepts
+  text content blocks, raises visual token budget1200->2400, records safe bounded
+  diagnostics by failure type. Raw responses are never logged.
+- Full470 tests and scoped Ruff passed. Source `b094fa5` pushed to GitHub;
+  production `40d4797` deployed17:46 Hong Kong from previous `fccb496`.
+  All8 installed files match manifest; env byte-identical, enforce on3 groups.
+  Recovery `/opt/telegram-llm-antispam-bot/data/backups/pre-missfix-20261115-094629-106594/`
+  has source/env/bot+vision+Jev SQLite backups with quick_checkOK. Never restore
+  old live DB for source-only rollback. Offline frozen samples bothBAN at.82;
+  pip-checkOK, service active/NRestarts0/polling restored, local/public healthOK.
+  Helpers/reports ignored in `data/vision-rollout/`; audit outputs miss-audit.json
+  and miss-funnel.json. Production visual rows26026/26028/26029 already confirmed
+  actual visual_message_advertising bans before this hotfix; one JSON failure
+  does not imply every visual request failed.
+- Post-hotfix real read-only assets -> Jev -> multimodal MiMo smoke passed in
+  25641ms,5 avatar/status frames, primaryOK and visualOK. Profile-only vote.84
+  is expected; synthetic request used temporary sidecars and no group actions.
+- Frozen low-confidence29 rows: shopping lure26,隐晦收入招揽1, emoji+@otrx2.
+  Bot-admin manual-ban-after-review/allow proxies0, not human-gold Recall. New
+  visual sidecar failure is a distinct real flow issue, not the old82% threshold.
+
+## Visual enforcement production rollout (2026-11-15)
+
+- User explicitly changed the requested rollout from shadow to direct application:
+  "别影子审核了…直接应用即可". Implemented VISION_MODE=enforce, keeping Jev
+  first and using the same MiMo reviewer call with images (no extra text+vision
+  double call). Body ads use existing .70 vote/.85 ban thresholds; profile-only
+  advertising caps at vote. Visual outcomes never learn caption text fingerprints.
+- Final425 mocked/local tests passed, including profile-only votes not escalating
+  through the legacy repeat-vote shortcut. Live mode waits on a semaphore rather
+  than dropping work in the shadow queue. Source `a5a4121` pushed to GitHub; server
+  deploy commit `fccb496` (previous42596dc), active from17:10 Hong Kong.
+- Effective mode=enforce, all3 currently allowed groups(-1002244262360,
+  -1002102431475,-1001596462553), daily cap0/unlimited, concurrency2,4 frames,
+  WQY `/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc`. Existing Jev review, .70 vote,
+  .85 ban and other non-visual settings were verified unchanged. All17 installed
+  source files match the final release manifest, not the earlier shadow package.
+- Recovery point:
+  `/opt/telegram-llm-antispam-bot/data/backups/pre-vision-20261115-091048-463518/`
+  includes mode600 env/SQLite backup(integrityOK), old source, previous HEAD,
+  package freeze and effective visual config. Restore source/env to disable the
+  rollout; do not restore old live DB and lose intervening moderation events.
+- Linux wheels installed offline and pip-checkOK: Pillow12.3.0,
+  imageio-ffmpeg0.8.1,rlottie-python1.3.8. Large wheels over this SSH route were slow;
+  8 parallel4MiB parts + final SHA256 verification worked (`transfer_chunks.py`).
+  No core dependency upgrades. Helpers/manifests ignored in `data/vision-rollout/`.
+- Linux offline PNG/GIF/TGS/WebM/MP4 and CJK layout smoke passed. Real isolated
+  read-only assets -> Jev -> visual MiMo smoke succeeded in38967ms:5 images
+  (avatar/status), primaryOK, decision_source=mimo_review, expected profile-only
+  vote at .84. Temporary sidecars, no group actions; exclude from real metrics.
+  Service active/NRestarts0/polling restored; WebUI healthOK; private visual
+  sidecar integrityOK. At first check it had no live records yet (not a lost-update
+  claim). Synthetic and production observation data remain separate.
+
+## Visual layout/frame implementation (2026-11-15)
+
+- Implemented `vision_media.py` (UTF-16 runs/composite rendering, static/GIF/TGS/
+  WebM/MP4 frames), `vision_collect.py` (read-only source-specific material +
+  bounded caches), `vision_shadow.py` (opt-in sidecar/queue, no actions/learning).
+  Optional extras `.[vision]`: Pillow, imageio-ffmpeg, rlottie-python. Defaults
+  VISION_MODE=off; shadow requires explicit chat IDs,50/day UTC persistent cap,
+  queue8/concurrency2/60s,32 source assets/12 images/4MiB download aggregate.
+- Rendering uses native decode subprocesses with25s process-tree deadlines;
+  reject external TGS image/font assets and oversize/invalid inputs. CJK font is
+  required for composition; Windows msyh auto, Linux Noto/WenQuanYi or explicit
+  VISION_FONT_PATH. Preserve original UTF-16 entity offsets, digits and hard
+  newlines before text normalization. RichMessage nested emoji/checklist/LivePhoto
+  layouts are explicitly marked uncovered.
+- Container duration can round beyond the last actual frame (the user's MP4
+  reproduced this); retry a failed seek100ms earlier. Actual6.67s clip gives4
+  frames at0/2212/4423/6535ms; native100x100 video status emoji gives4 frames over
+  1.24s and visibly reads 看我简介. Metadata and previews ignored under
+  `data/vision-research/`; no extra MiMo call or production deployment/activation.
+- New33 tests plus previous378 passed locally; scoped Ruff/pip check passed.
+  Shadow snapshots are submitted after the actual moderation decision, and image
+  bytes/base64 never enter feature payload/observation rows/action_log. Profiles
+  cache at most5min and expire at status end; only decoded media is cached (not
+  visual model verdicts). Plan/runtime boundaries in `docs/visual-moderation.md`.
+- Implementation committed/pushed to origin/main as `48ea0d8`. Final full run:
+  411 passed. Production still runs the repeat guard; new visual code is not
+  deployed and VISION_MODE remains off until an explicit rollout/configuration.
+
+## Visual moderation research and GitHub authorization (2026-11-15)
+
+- User explicitly authorized GitHub commits/pushes after the earlier approval
+  rejection. `40e4a6c` was successfully pushed to origin/main. This newer explicit
+  authorization supersedes the old blocked-push note below.
+- MiMo recharge confirmed: production API HTTP200 from15:49 Hong Kong onward.
+  A later fingerprint audit JSON parse failure is separate from the old402 issue;
+  do not conflate successful billing recovery with every audit response parsing OK.
+- Read official Bot API docs through per-command2235 proxy. Status emoji ID and
+  expiry are on `getChat(...)/ChatFullInfo`, not `User.is_premium`; custom emoji
+  entities use UTF-16 offsets. SDK3.28.2 has these fields. Preserve digits/layout,
+  render composite custom-emoji messages and TGS/WEBM frames, distinguish sources.
+- User explicitly allowed sending this turn's3 screenshots + video first frame to
+  the existing MiMo API after automatic approval initially rejected external-image
+  transfer. One isolated `mimo-v2.6-flash` test succeeded: HTTP200,1366 image tokens,
+  total1555 input/1436 output tokens,46966ms. No production vision enforcement.
+  Credentials stayed on server; SSH reverse tunnel127.0.0.1:12235 forwarded to
+  local2235 proxy. Raw media/results are ignored under `data/vision-research/`.
+- Model read main ad semantics but confused name/avatar/status output fields and
+  called a body of"1" with advertising status an indirect ad. Enforce source/scope
+  in code; profile advertising alone must not auto-ban the current innocuous body.
+  Proposed pipeline preserves Jev-first/MiMo-review, gives actual image blocks to
+  MiMo, marks unequal visual context in metrics, starts with an async shadow queue.
+  Full grounded design and probe limits: `docs/visual-moderation.md`.
+- Design document committed/pushed to GitHub main as `c0cb955`; only the generic
+  document was published. Production remains the deployed repeat-guard runtime;
+  visual enforcement has not been enabled or implemented by this research turn.
+- Follow-up real Bot API probe on the known shopping-lure account succeeded:
+  getChat exposed Bio/photo/status custom-emoji ID; getCustomEmojiStickers +
+  getFile/download retrieved a100x100 video emoji(33861bytes), and latest avatar
+  download retrieved640x640/164402bytes. All HTTP200; assets stayed in server
+  memory, metadata/hash report ignored in `data/vision-research/`. This verifies
+  real acquisition for this account, not universal profile visibility or complete
+  custom-emoji message rendering. Status icons can be video, so sample frames.
+
+## Slow repeated recruitment and giveaway protection (2026-11-15)
+
+- Read-only production audit (HEAD `b3e40be`) confirmed the supplied account's
+  repeated shopping lure was received but stayed `llm_low_confidence` REVIEW,
+  effective spam confidence .55–.63. The DB had its Bio invitation link; do not
+  claim the avatar's money-making text is available to the bot or infer missed updates.
+- `repeats.py` adds exact short recruitment candidates, same-chat 6h defaults,
+  >=3 same-author messages or >=3 distinct senders. Local BAN also requires the
+  current sender's own profile invitation/CTA, never another sender's Bio. Without
+  it, same-author repetition uses LLM/vote fallback; cross-author uses releasable
+  LLM review. Trusted-user and admin-identity protection still apply.
+- `recruitment_repeats` stores expiring hashes/IDs only, atomically reserves before
+  model awaits, deduplicates message IDs without refreshing time, skips edits/joins.
+  No historical backfill or production enforcement was performed during development.
+- Verified admin/whitelisted-bot giveaway notices protect matching reply keywords
+  or explicitly parsed direct-send keywords for2h. Ordinary "抽奖" claims cannot
+  authorize protection. `giveaway_keywords` stores hashes/IDs only. See
+  `docs/repeated-recruitment.md` for supported syntax and boundaries.
+- Historical Jev legacy Questions derive from `_LEGACY_SYSTEM_PROMPT`; preserve
+  the frozen hash when extending the current reviewer prompt. Active v2 Questions
+  remain unchanged. Async mocked tests require host execution on this sandbox.
+
+## Recruitment safeguards production rollout (2026-11-15)
+
+- User explicitly authorized deployment. Local source commit `40e4a6c`, production
+  deployment commit `42596dc` (previous `b3e40be`), installed at15:43 Hong Kong.
+  Runtime baseline matched semantically; selective11-file archive preserved other
+  production files. All installed file hashes match the release manifest.
+- Recovery point:
+  `/opt/telegram-llm-antispam-bot/data/backups/pre-repeats-20261115-074350-541121/`.
+  Contains integrity-ok SQLite backup, mode600 env backup, old source archive,
+  previous HEAD and new source manifest/archive. `.env` remained byte-identical.
+  Both new tables exist; rule counters start from new messages, no historical bans.
+- 378 local mocked tests and production isolated temporary-DB smoke passed.
+  Service active, polling restored, NRestarts0, WebUI local/public healthz bothOK.
+  Repeat settings21600s/3 same-author/3 distinct; vote .70, ban .85, Jev review.
+- MiMo HTTP402/insufficient_balance was verified in pre-deploy logs, including
+  ordinary message reviews. It persists after rollout; fingerprint audit is paused.
+  Recent decisions use `model_chain.decision_source=jev_only`. Do not attribute this
+  billing failure to the new code or silently switch providers/configuration.
+- Automatic approval rejected pushing to GitHub origin/main as unverified export
+  of source/history. No push was performed or retried; source is committed locally
+  and separately on the authorized production host. Deployment used the existing
+  SSH archive path; future agents must not bypass the GitHub push rejection.
+
+## External deletion and vote-card cleanup (2026-10-31)
+
+- Telegram Bot API still does not deliver ordinary group message-deletion updates to bots or expose a general `getMessage(chat_id, message_id)` lookup. `InaccessibleMessage` only reports an inaccessible message when another API response contains one.
+- The moderation code deletes the original and vote messages only when this bot reaches a terminal spam/admin action. It currently has no `forwardMessage`/`copyMessage` existence probe, so another moderation bot deleting the original can leave this bot's vote card visible.
+- A forward/copy probe can be added as best effort, but protected content, permissions, race timing and ambiguous API errors mean it cannot be treated as authoritative deletion state. Keep the persisted vote detail as the fallback review path.
+
 ## Bot-only advertising invocation correlation
 
 - “纯 `@bot`” means one or more whitespace-separated Telegram-style bot usernames with no other
