@@ -38,6 +38,7 @@ MAX_NOTE_CHARS = 500
 JOIN = "new_chat_member"
 BAN_ACTIONS = (
     "ban", "auto_banned_user", "admin_banned_user", "catchup_banned_user", "vote_confirmed_spam",
+    "external_ban_closed_vote",
 )
 
 SCHEMA = """

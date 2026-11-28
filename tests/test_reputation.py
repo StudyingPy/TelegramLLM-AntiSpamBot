@@ -349,3 +349,42 @@ def test_profile_only_hits_reuse_the_users_open_profile_vote(tmp_path):
         assert _merge_pending_profile_vote(db, _chat(4, "晚上了", user_id=43), profile_vote) is profile_vote
     finally:
         db.close()
+
+def test_chat_member_kick_by_other_actor_closes_votes(tmp_path, monkeypatch):
+    from datetime import datetime, timezone
+
+    from telegram_llm_antispam.actions import ModerationActions
+
+    calls = []
+
+    async def fake_close(self, bot, chat_id, user_id, *, source):
+        calls.append((chat_id, user_id, source))
+        return 1
+
+    monkeypatch.setattr(ModerationActions, "close_votes_for_external_ban", fake_close)
+    db = Database(tmp_path / "db.sqlite")
+    db.connect()
+    db.migrate()
+    try:
+        router = create_router(_settings(), db)
+
+        async def get_me():
+            return SimpleNamespace(id=999)
+
+        bot = SimpleNamespace(get_me=get_me)
+        callback = router.chat_member.handlers[0].callback
+
+        def event(actor_id):
+            return SimpleNamespace(
+                chat=SimpleNamespace(id=-1001), date=datetime.fromtimestamp(1, timezone.utc),
+                from_user=SimpleNamespace(id=actor_id),
+                old_chat_member=SimpleNamespace(status="member"),
+                new_chat_member=SimpleNamespace(status="kicked", user=SimpleNamespace(id=42)),
+            )
+
+        asyncio.run(callback(event(999), bot=bot))
+        assert calls == []
+        asyncio.run(callback(event(777), bot=bot))
+        assert calls == [(-1001, 42, "chat_member_kicked")]
+    finally:
+        db.close()

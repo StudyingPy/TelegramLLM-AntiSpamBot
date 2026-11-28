@@ -521,3 +521,56 @@ def _keyboard_url(markup) -> str:
     return " ".join(
         (button.url or "") for row in markup.inline_keyboard for button in row
     )
+
+
+def test_external_ban_closes_open_votes_and_deletes_messages(tmp_path):
+    db = _db(tmp_path)
+    bot = FakeBot()
+    try:
+        actions = ModerationActions(_settings(), db)
+        session_id = db.create_vote_session(
+            _features(10),
+            LocalDecision(DecisionAction.WITHDRAW_VOTE, "llm_spam", 0.85),
+            timeout_seconds=3600,
+        )
+        db.set_vote_message_id(session_id, 110)
+
+        closed = asyncio.run(
+            actions.close_votes_for_external_ban(bot, -1001, 42, source="chat_member_kicked")
+        )
+
+        assert closed == 1
+        assert db.get_vote_session(session_id).status == "external_banned"
+        assert set(bot.deleted_messages) == {(-1001, 10), (-1001, 110)}
+        assert bot.banned_users == []
+        assert bot.sent_messages == []
+        assert asyncio.run(
+            actions.close_votes_for_external_ban(bot, -1001, 42, source="chat_member_kicked")
+        ) == 0
+    finally:
+        db.close()
+
+
+def test_sweep_closes_votes_only_for_kicked_suspects(tmp_path):
+    db = _db(tmp_path)
+    bot = FakeBot()
+    try:
+        actions = ModerationActions(_settings(), db)
+        session_id = db.create_vote_session(
+            _features(10),
+            LocalDecision(DecisionAction.WITHDRAW_VOTE, "llm_spam", 0.85),
+            timeout_seconds=3600,
+        )
+        db.set_vote_message_id(session_id, 110)
+
+        assert asyncio.run(actions.sweep_externally_banned_suspects(bot)) == 0
+        assert db.get_vote_session(session_id).status == "open"
+
+        async def kicked(chat_id, user_id):
+            return SimpleNamespace(status="kicked")
+
+        bot.get_chat_member = kicked
+        assert asyncio.run(actions.sweep_externally_banned_suspects(bot)) == 1
+        assert db.get_vote_session(session_id).status == "external_banned"
+    finally:
+        db.close()

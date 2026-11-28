@@ -393,6 +393,7 @@ def _status_label(status: str) -> str:
         "released": "投票结束：放行",
         "expired_released": "投票超时：默认放行",
         "admin_banned": "管理员已跳过投票并封禁",
+        "external_banned": "用户已被其他管理员/机器人封禁，投票已清理",
     }.get(status, f"状态更新：{status}")
 
 

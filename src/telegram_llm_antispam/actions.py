@@ -186,6 +186,81 @@ class ModerationActions:
             )
         return len(sessions)
 
+    async def close_votes_for_external_ban(
+        self,
+        bot: Any,
+        chat_id: int,
+        user_id: int,
+        *,
+        source: str,
+    ) -> int:
+        """Close open votes whose suspect was banned outside our vote flow.
+
+        Another moderation bot or a human admin may ban the suspect and delete the
+        original message; the Bot API never reports that deletion, so the dangling
+        vote would otherwise stay in the group until timeout. No learning feedback
+        is recorded: the external ban may have had unrelated reasons.
+        """
+        sessions = tuple(
+            session
+            for session in self._db.list_vote_sessions_for_user(chat_id, user_id, statuses=("open",))
+            if self._db.close_vote_session(session.id, "external_banned")
+        )
+        if not sessions:
+            return 0
+        deleted_original, original_errors = await self._delete_chat_messages(
+            bot,
+            chat_id,
+            _unique_ints(session.original_message_id for session in sessions),
+        )
+        deleted_vote, vote_errors = await self._delete_chat_messages(
+            bot,
+            chat_id,
+            _unique_ints(session.vote_message_id for session in sessions if session.vote_message_id),
+        )
+        metadata = {
+            "source": source,
+            "deleted_original_message_ids": deleted_original,
+            "deleted_vote_message_ids": deleted_vote,
+            "delete_errors": original_errors + vote_errors,
+        }
+        for session in sessions:
+            self._db.record_vote_session_action(
+                session.id,
+                action="external_ban_closed_vote",
+                reason=source,
+                confidence=0.0,
+                metadata=metadata,
+            )
+            closed = self._db.get_vote_session(session.id) or session
+            await update_vote_notifications(
+                bot,
+                self._db,
+                session.id,
+                vote_status_text(self._db, closed),
+                is_open=False,
+            )
+        return len(sessions)
+
+    async def sweep_externally_banned_suspects(self, bot: Any, limit: int = 50) -> int:
+        """Fallback for missed chat_member updates: poll open suspects' status."""
+        closed = 0
+        pairs = {
+            (session.chat_id, session.suspect_user_id)
+            for session in self._db.list_open_vote_sessions(limit=limit)
+            if session.suspect_user_id is not None
+        }
+        for chat_id, user_id in pairs:
+            try:
+                member = await bot.get_chat_member(chat_id, user_id)
+            except TelegramAPIError:
+                continue
+            if str(getattr(member.status, "value", member.status)) == "kicked":
+                closed += await self.close_votes_for_external_ban(
+                    bot, chat_id, user_id, source="sweep_member_kicked"
+                )
+        return closed
+
     async def admin_ban_vote_session(
         self,
         bot: Any,

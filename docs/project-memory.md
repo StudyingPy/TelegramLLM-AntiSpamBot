@@ -35,6 +35,13 @@
   Still open: account-level "chatter + Bio" detector (suggestion 3), cross-account same text.
   Deployed 11-28 21:17 HK: prod HEAD `c79a1bc` (source `aefbb0f`), backup
   `data/backups/pre-deploy-20261128-131747`; next rollout base `aefbb0f`, expected prod `c79a1bc`.
+- Stale votes after other bots act (11-28): Bot API has no message-deleted update, and
+  `set_message_reaction([])`/`edit_message_reply_markup` return "not found" even for live
+  messages (useless existence probes). 5-day prod scan: 7 `expired_released` votes hung 24h
+  though suspect was already kicked/gone. Fix: `chat_member` kicked by non-self actor (and a
+  10-min `get_chat_member` sweep) -> `close_votes_for_external_ban` => status
+  `external_banned`, delete original+vote, action `external_ban_closed_vote` (no feedback;
+  counted as later-ban by label desk). Delete-only by other bots stays undetectable.
 
 - Reusable scripts (ignored): `data/prod-audit-20261127/analyze.py` (bot.db action_log
   layered by period x visual x update_type, released votes, later-banned users) and

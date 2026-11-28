@@ -21,6 +21,7 @@ from .vision_shadow import create_vision_shadow
 
 
 logger = logging.getLogger(__name__)
+EXTERNAL_BAN_SWEEP_SECONDS = 600
 
 
 async def run() -> None:
@@ -117,11 +118,18 @@ async def _sweep_expired_votes(
     actions: ModerationActions,
 ) -> None:
     interval = max(5, settings.vote_sweep_interval_seconds)
+    member_check_every = max(1, EXTERNAL_BAN_SWEEP_SECONDS // interval)
+    rounds = 0
     while True:
         try:
             expired_count = await actions.expire_due_vote_sessions(bot)
             if expired_count:
                 logger.info("Expired %s vote session(s)", expired_count)
+            if rounds % member_check_every == 0:
+                closed_count = await actions.sweep_externally_banned_suspects(bot)
+                if closed_count:
+                    logger.info("Closed %s vote session(s) after external bans", closed_count)
         except Exception as exc:  # pragma: no cover - background resilience.
             logger.warning("Failed to sweep expired vote sessions: %s", exc)
+        rounds += 1
         await asyncio.sleep(interval)

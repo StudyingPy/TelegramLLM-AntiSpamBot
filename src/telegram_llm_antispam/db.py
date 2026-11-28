@@ -1619,6 +1619,14 @@ class Database(FingerprintStore, FingerprintWebStore):
             ).fetchall()
         return tuple(_vote_session_from_row(row) for row in rows)
 
+    def list_open_vote_sessions(self, limit: int = 50) -> tuple[VoteSession, ...]:
+        with self._locked_conn() as conn:
+            rows = conn.execute(
+                "SELECT * FROM vote_sessions WHERE status = 'open' ORDER BY id DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        return tuple(_vote_session_from_row(row) for row in rows)
+
     def expire_open_vote_sessions(self, limit: int = 100) -> tuple[VoteSession, ...]:
         now = _now()
         with self._locked_conn() as conn:

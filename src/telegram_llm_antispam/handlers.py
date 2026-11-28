@@ -88,11 +88,19 @@ def create_router(
     admin_cache = ChatAdminCache()
 
     @router.chat_member()
-    async def on_member_role_changed(event) -> None:
+    async def on_member_role_changed(event, bot: Any = None) -> None:
         admin_cache.invalidate(event.chat.id)
         old = getattr(event, "old_chat_member", None)
         new = getattr(event, "new_chat_member", None)
         if old is None or new is None:
+            return
+        new_status = str(getattr(new.status, "value", new.status))
+        if new_status == "kicked" and bot is not None:
+            actor = getattr(event, "from_user", None)
+            if actor is None or getattr(actor, "id", None) != await _get_self_bot_id(bot):
+                await actions.close_votes_for_external_ban(
+                    bot, event.chat.id, new.user.id, source="chat_member_kicked"
+                )
             return
         def present(member):
             status = str(getattr(member.status, "value", member.status))
