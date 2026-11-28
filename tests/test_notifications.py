@@ -192,6 +192,10 @@ def test_notify_admins_skips_allowed_messages(tmp_path):
         asyncio.run(notify_admins(bot, db, _settings_with_admins(), features, decision, ActionResult()))
 
         assert bot.messages == []
+        # Chatter merged into an already-open profile-advertising vote is not re-announced.
+        merged = LocalDecision(DecisionAction.REVIEW, "profile_ad_vote_pending", 0.84)
+        asyncio.run(notify_admins(bot, db, _settings_with_admins(), features, merged, ActionResult()))
+        assert bot.messages == []
     finally:
         db.close()
 

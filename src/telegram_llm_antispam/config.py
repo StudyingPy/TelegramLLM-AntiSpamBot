@@ -123,6 +123,8 @@ class Settings:
     long_message_llm_min_chars: int = 500
     new_user_observation_hours: int = 72
     trusted_normal_message_min_count: int = 30
+    reputation_credit_min_chars: int = 5
+    reputation_credit_daily_limit: int = 10
     fingerprint_audit_enabled: bool = True
     fingerprint_audit_interval_hours: int = 24
     fingerprint_audit_max_per_run: int = 1000
@@ -242,6 +244,8 @@ class Settings:
             long_message_llm_min_chars=_env_int("LONG_MESSAGE_LLM_MIN_CHARS", 500),
             new_user_observation_hours=_env_int("NEW_USER_OBSERVATION_HOURS", 72),
             trusted_normal_message_min_count=_env_int("TRUSTED_NORMAL_MESSAGE_MIN_COUNT", 30),
+            reputation_credit_min_chars=_env_int("REPUTATION_CREDIT_MIN_CHARS", 5),
+            reputation_credit_daily_limit=_env_int("REPUTATION_CREDIT_DAILY_LIMIT", 10),
             fingerprint_audit_enabled=_env_bool("FINGERPRINT_AUDIT_ENABLED", True),
             fingerprint_audit_interval_hours=_env_int("FINGERPRINT_AUDIT_INTERVAL_HOURS", 24),
             fingerprint_audit_max_per_run=_env_int("FINGERPRINT_AUDIT_MAX_PER_RUN", 1000),

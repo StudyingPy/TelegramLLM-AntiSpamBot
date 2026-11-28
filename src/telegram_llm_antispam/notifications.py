@@ -21,6 +21,9 @@ async def notify_admins(
 ) -> None:
     if not settings.notify_user_ids or decision.action == DecisionAction.ALLOW:
         return
+    # The user's open profile-advertising vote already notified admins.
+    if decision.reason == "profile_ad_vote_pending":
+        return
 
     text = _notification_text(features, decision, result)
     reply_markup = None

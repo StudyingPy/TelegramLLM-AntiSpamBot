@@ -77,20 +77,20 @@ class World:
         db.migrate()
         db.close()
         add_observation(self.observations, IDS["released"], created=NOW - 5 * 3600, message_id=1,
-                        noul=0.9, mimo=True, action="withdraw_vote", text="加我私聊有福利")
+                        user_id=11, noul=0.9, mimo=True, action="withdraw_vote", text="加我私聊有福利")
         add_observation(self.observations, IDS["disagree"], created=NOW - 4 * 3600, message_id=2,
                         user_id=7, noul=0.8, mimo=False, confidence=0.35, text="有没有人能收米 一天一万")
         add_observation(self.observations, IDS["visual"], created=NOW - 3 * 3600, message_id=3,
-                        noul=0.1, mimo=True, action="ban",
+                        user_id=13, noul=0.1, mimo=True, action="ban",
                         visual={"status": "ok", "message_is_promotional": True,
                                 "profile_has_advertising": False,
                                 "evidence": [{"source": "photo", "text": "扫码进群"}]})
         add_observation(self.observations, IDS["review"], created=NOW - 2 * 3600, message_id=4,
-                        noul=0.2, mimo=False, action="review", text="1")
+                        user_id=14, noul=0.2, mimo=False, action="review", text="1")
         add_observation(self.observations, IDS["join"], created=NOW - 1800, message_id=0,
                         update_type="new_chat_member", user_id=8, noul=0.9, text="")
-        add_observation(self.observations, IDS["plain"], created=NOW - 3600, message_id=5)
-        add_observation(self.observations, IDS["sample"], created=NOW - 5400, message_id=6)
+        add_observation(self.observations, IDS["plain"], created=NOW - 3600, message_id=5, user_id=15)
+        add_observation(self.observations, IDS["sample"], created=NOW - 5400, message_id=6, user_id=16)
         conn = sqlite3.connect(self.moderation)
         with conn:
             conn.execute(
@@ -130,6 +130,21 @@ def test_queue_orders_informative_messages_and_skips_joins_and_unsampled(world):
         "admin_released": 1, "model_disagreement": 1, "allow_then_banned": 1,
         "visual_enforced": 1, "low_confidence_review": 1, "random_sample": 1}
     assert world.labels.list_pending(offset=1, limit=1)[0][0]["id"] == IDS["disagree"]
+
+
+def test_queue_keeps_two_representatives_per_user_including_labeled(world):
+    chatter = [f"{number:032x}" for number in range(0xc0, 0xc5)]
+    for index, oid in enumerate(chatter):
+        add_observation(world.observations, oid, created=NOW - 900 - index, message_id=50 + index,
+                        user_id=7, text=f"晚上了{index}")
+    ids = [item["id"] for item in world.labels.list_pending(limit=50)[0]]
+    assert sum(1 for oid in ids if oid in chatter or oid == IDS["disagree"]) == 2
+    assert IDS["disagree"] in ids
+    summary = world.labels.summary()
+    assert summary["pending_total"] == 6 and summary["pending_hidden_same_user"] == 4
+    world.save("disagree", "spam", "spam")
+    ids = [item["id"] for item in world.labels.list_pending(limit=50)[0]]
+    assert sum(1 for oid in ids if oid in chatter) == 1
 
 
 def test_disagreement_ignores_visual_and_join_rows_and_jev_only_hides_mimo():

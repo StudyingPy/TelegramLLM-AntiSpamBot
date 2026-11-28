@@ -203,6 +203,9 @@
     var parts = Object.keys(REASONS).filter(function (key) { return s.pending_by_reason[key]; })
       .map(function (key) { return REASONS[key] + " " + s.pending_by_reason[key]; });
     if (parts.length) append(el.summary, "待标注来源：" + parts.join("，") + "。");
+    if (s.pending_hidden_same_user) {
+      append(el.summary, "同一用户最多显示 2 条，另有 " + s.pending_hidden_same_user + " 条已折叠。");
+    }
     var counts = { pending: s.pending_total, done: s.labeled_total };
     Array.prototype.forEach.call(el.tabs.children, function (tab) {
       tab._count.textContent = String(counts[tab.getAttribute("data-view")] || 0);

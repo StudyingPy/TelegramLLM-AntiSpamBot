@@ -16,6 +16,14 @@ _PROFILE_POINTER = re.compile(
 _PROFILE_AD = re.compile(
     r"看我?简介|看我?主页|点我进群|头像进群|主页赚钱|群发|代发|刷单|日赚|稳赚|博彩|招嫖"
 )
+# Look-alike or traditional characters spammers use to hide the words above in
+# names and Bios, e.g. "玳筏" for 代发. Only used for this routing match.
+_PROFILE_AD_FOLD = str.maketrans({
+    "玳": "代", "岱": "代", "袋": "代", "黛": "代",
+    "筏": "发", "伐": "发", "阀": "发", "発": "发", "發": "发", "髮": "发", "珐": "发",
+    "裙": "群", "羣": "群", "唰": "刷", "曰": "日", "賺": "赚", "穩": "稳",
+    "簡": "简", "頁": "页", "進": "进", "頭": "头", "點": "点", "錢": "钱",
+})
 
 
 def profile_inspection_reason(features: MessageFeatures) -> str | None:
@@ -45,7 +53,9 @@ def profile_inspection_reason(features: MessageFeatures) -> str | None:
                     "bio",
                 )
             )
-            visible = "".join(char for char in compact_repeat_text(name) if char.isalnum())
+            visible = "".join(
+                char for char in compact_repeat_text(name) if char.isalnum()
+            ).translate(_PROFILE_AD_FOLD)
             if _PROFILE_AD.search(visible):
                 return "short_message_with_profile_ad_signal"
     return None

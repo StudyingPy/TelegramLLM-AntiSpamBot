@@ -298,6 +298,7 @@ def test_router_only_submits_after_moderation_and_preserves_original_media(tmp_p
     db.migrate()
     db.allow_chat(-1001, "test", None)
     msg = message()
+    msg.text = "1😀\n2 今天拍的风景照片"
     msg.chat.type = "supergroup"
     msg.chat.title = "test"
     msg.from_user.is_bot = False

@@ -107,6 +107,7 @@ def test_real_visual_material_is_reviewed_without_unnecessary_profile_fetch(tmp_
         ("会网购的来", {}, "short_recruitment_needs_profile"),
         ("1", {"display_name": "飞机群发"}, "short_message_with_profile_ad_signal"),
         ("😀", {"display_name": "代⚓发"}, "short_message_with_profile_ad_signal"),
+        ("晚上了", {"bio": "玳筏 https://t.me/qtuqtu"}, "short_message_with_profile_ad_signal"),
     ],
 )
 def test_specific_profile_signals_keep_avatar_and_status_inspection(

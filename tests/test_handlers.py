@@ -705,7 +705,7 @@ def test_router_persists_reputation_reward_for_llm_normal_messages(tmp_path):
                     language_code="zh-hans",
                     is_premium=None,
                 ),
-                text=f"这是正常讨论消息 {message_id}",
+                text={100: "这是正常讨论消息", 101: "另一条不同的正常讨论"}[message_id],
                 caption=None,
                 entities=None,
                 caption_entities=None,

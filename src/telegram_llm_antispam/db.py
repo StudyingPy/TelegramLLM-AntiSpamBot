@@ -560,6 +560,35 @@ class Database(FingerprintStore, FingerprintWebStore):
                 (chat_id, message_id),
             ).fetchone() is not None
 
+    def count_credited_messages_since(self, chat_id: int, user_id: int, since: int) -> int:
+        """Messages that earned normal history (``processed_messages.normal``) since a time."""
+        with self._locked_conn() as conn:
+            return int(conn.execute(
+                "SELECT COUNT(*) FROM processed_messages "
+                "WHERE chat_id=? AND user_id=? AND normal=1 AND created_at>=?",
+                (chat_id, user_id, since),
+            ).fetchone()[0])
+
+    def user_recently_sent_same_text(
+        self, chat_id: int, user_id: int, message_id: int, clean_text: str
+    ) -> bool:
+        if not clean_text.strip():
+            return False
+        with self._locked_conn() as conn:
+            return conn.execute(
+                "SELECT 1 FROM recent_user_messages WHERE chat_id=? AND user_id=? "
+                "AND message_id!=? AND expires_at>? AND clean_text=? LIMIT 1",
+                (chat_id, user_id, message_id, _now(), clean_text),
+            ).fetchone() is not None
+
+    def has_open_vote_for_user(self, chat_id: int, user_id: int) -> bool:
+        with self._locked_conn() as conn:
+            return conn.execute(
+                "SELECT 1 FROM vote_sessions WHERE chat_id=? AND suspect_user_id=? "
+                "AND status='open' LIMIT 1",
+                (chat_id, user_id),
+            ).fetchone() is not None
+
     def record_observation(self, features: MessageFeatures) -> None:
         with self._locked_conn() as conn:
             conn.execute(

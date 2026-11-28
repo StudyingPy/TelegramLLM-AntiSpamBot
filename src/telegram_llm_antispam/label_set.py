@@ -32,6 +32,7 @@ QUEUE_REASONS = (
 MESSAGE_LABELS = ("spam", "ham", "unknown")
 PROFILE_LABELS = ("spam", "ham", "unknown", "not_applicable")
 RANDOM_SAMPLE_PERCENT = 5
+MAX_PENDING_PER_USER = 2
 LATER_BAN_WINDOW_SECONDS = 48 * 3600
 MAX_NOTE_CHARS = 500
 JOIN = "new_chat_member"
@@ -287,12 +288,36 @@ class LabelSet:
             result.append((row, outcomes, reasons))
         return result
 
-    def _pending(self) -> list[tuple[sqlite3.Row, dict, list[str]]]:
+    def _pending_with_hidden(self) -> tuple[list[tuple[sqlite3.Row, dict, list[str]]], int]:
+        """Prioritised queue keeping a few representatives per user.
+
+        One chatter account can produce dozens of near-identical rows (e.g. every
+        allowed line of a later-banned user); showing them all would bias both the
+        labelling effort and the metrics towards that single account.
+        """
         labeled = self._labeled_ids()
+        per_user = Counter(
+            (row["chat_id"], row["user_id"]) for row in self._labeled_rows_users()
+        )
         rows = [row for row in self._observation_rows() if row["id"] not in labeled]
         pending = [item for item in self._with_reasons(rows) if item[2]]
         pending.sort(key=lambda item: (_priority(item[2]), -item[0]["created_at"]))
-        return pending
+        kept, hidden = [], 0
+        for item in pending:
+            key = (item[0]["chat_id"], item[0]["user_id"])
+            if item[0]["user_id"] is not None and per_user[key] >= MAX_PENDING_PER_USER:
+                hidden += 1
+                continue
+            per_user[key] += 1
+            kept.append(item)
+        return kept, hidden
+
+    def _pending(self) -> list[tuple[sqlite3.Row, dict, list[str]]]:
+        return self._pending_with_hidden()[0]
+
+    def _labeled_rows_users(self) -> list[sqlite3.Row]:
+        with self._lock:
+            return self._conn.execute("SELECT chat_id, user_id FROM labels").fetchall()
 
     def list_pending(self, *, offset: int = 0, limit: int = 20) -> tuple[list[dict], int]:
         pending = self._pending()
@@ -432,7 +457,7 @@ class LabelSet:
         return self.get(observation_id)
 
     def summary(self) -> dict[str, Any]:
-        pending = self._pending()
+        pending, hidden = self._pending_with_hidden()
         by_reason: Counter = Counter()
         for _row, _outcomes, reasons in pending:
             by_reason.update(reasons)
@@ -443,6 +468,7 @@ class LabelSet:
             ).fetchall()
         return {
             "pending_total": len(pending),
+            "pending_hidden_same_user": hidden,
             "pending_by_reason": {reason: by_reason.get(reason, 0) for reason in QUEUE_REASONS},
             "labeled_total": len(rows),
             "message_labels": dict(Counter(row["message_label"] for row in rows)),

@@ -649,6 +649,7 @@ def create_router(
             metadata["local_rule_reason"] = decision.reason
             decision = replace(decision, action=DecisionAction.REVIEW, reason="admin_identity_unverified")
         decision = replace(decision, metadata=metadata)
+        decision = _merge_pending_profile_vote(db, features, decision)
 
         if (
             update_type == "message"
@@ -674,6 +675,15 @@ def create_router(
         )
         if db.was_message_processed(features.chat_id, features.message_id):
             reputation_reward = 0
+        credit_block = None
+        if confirmed_normal and not is_edit and update_type == "message" and features.user_id is not None:
+            credit_block = _reputation_credit_block(db, settings, features)
+        credited_normal = confirmed_normal and credit_block is None
+        if credit_block is not None:
+            reputation_reward = 0
+            decision = replace(
+                decision, metadata={**decision.metadata, "reputation_credit_skipped": credit_block}
+            )
         if reputation_reward:
             metadata = dict(decision.metadata)
             metadata["reputation_reward"] = reputation_reward
@@ -689,7 +699,7 @@ def create_router(
                 logger.warning("Jev final observation failed (%s)", type(exc).__name__)
         if not is_edit and update_type == "message":
             db.record_message_seen(
-                features, reputation_delta=reputation_reward, confirmed_normal=confirmed_normal
+                features, reputation_delta=reputation_reward, confirmed_normal=credited_normal
             )
         db.record_observation(features)
         db.record_recent_user_message(
@@ -1359,6 +1369,56 @@ def _normal_message_reputation_reward(
     if outcome.get("status") != LLMOutcomeStatus.OK.value or outcome.get("is_spam") is not False:
         return 0
     return max(0, settings.normal_message_reputation_reward)
+
+
+def _reputation_credit_block(db: Database, settings: Settings, features: MessageFeatures) -> str | None:
+    """Normal history must come from varied, substantive chat spread over time.
+
+    Bio-diversion accounts post a small pool of short chatter lines every few
+    minutes; each line is benign, so per-message rewards let them reach full
+    reputation within hours. Such messages are still allowed, they just earn nothing.
+    """
+    if sum(1 for char in features.text if char.isalnum()) < settings.reputation_credit_min_chars:
+        return "short_message"
+    if db.user_recently_sent_same_text(
+        features.chat_id, features.user_id, features.message_id,
+        features.clean_text[: max(1, settings.recent_context_max_chars)],
+    ):
+        return "repeated_text"
+    if db.has_open_vote_for_user(features.chat_id, features.user_id):
+        return "open_vote"
+    since = int(time.time()) - 86_400
+    if db.count_credited_messages_since(features.chat_id, features.user_id, since) \
+            >= settings.reputation_credit_daily_limit:
+        return "daily_credit_limit"
+    return None
+
+
+def _merge_pending_profile_vote(
+    db: Database, features: MessageFeatures, decision: LocalDecision
+) -> LocalDecision:
+    """One open profile-advertising vote per user; later chatter is logged, not re-voted."""
+    if (
+        decision.action != DecisionAction.WITHDRAW_VOTE
+        or decision.reason != "visual_profile_advertising"
+        or features.user_id is None
+    ):
+        return decision
+    pending = [
+        session.id
+        for session in db.list_vote_sessions_for_user(
+            features.chat_id, features.user_id, statuses=("open",)
+        )
+        if session.reason == "visual_profile_advertising"
+    ]
+    if not pending:
+        return decision
+    return replace(
+        decision,
+        action=DecisionAction.REVIEW,
+        reason="profile_ad_vote_pending",
+        metadata={**decision.metadata, "open_vote_session_ids": pending[:10]},
+    )
 
 
 def _annotate_with_llm_outcome(decision: LocalDecision, outcome: LLMOutcome) -> LocalDecision:

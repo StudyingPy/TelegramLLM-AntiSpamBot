@@ -16,6 +16,8 @@ CREATE TABLE IF NOT EXISTS processed_messages (
     normal INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL,
     PRIMARY KEY(chat_id, message_id)
 );
+CREATE INDEX IF NOT EXISTS idx_processed_messages_user_time
+    ON processed_messages(chat_id, user_id, created_at);
 CREATE TABLE IF NOT EXISTS fingerprint_evidence (
     fingerprint_id INTEGER NOT NULL, chat_id INTEGER NOT NULL, message_id INTEGER NOT NULL,
     text TEXT NOT NULL, label TEXT NOT NULL, truncated INTEGER NOT NULL DEFAULT 0,

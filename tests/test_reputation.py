@@ -12,9 +12,12 @@ from telegram_llm_antispam.admin import ChatAdminCache
 from telegram_llm_antispam.db import Database, SCHEMA_SQL
 from telegram_llm_antispam.features import build_message_features
 from telegram_llm_antispam.feedback import phrase_fingerprint_value
-from telegram_llm_antispam.handlers import create_router
+from telegram_llm_antispam.handlers import (
+    _merge_pending_profile_vote, _reputation_credit_block, create_router,
+)
 from telegram_llm_antispam.models import (
-    ActionResult, DecisionAction, LLMJudgement, LLMOutcome, LLMOutcomeStatus, UserContext,
+    ActionResult, DecisionAction, LLMJudgement, LLMOutcome, LLMOutcomeStatus, LocalDecision,
+    UserContext,
 )
 from telegram_llm_antispam.reputation import trust_context
 from test_llm import _settings
@@ -292,5 +295,57 @@ def test_admin_immunity_does_not_skip_invited_new_member(tmp_path, monkeypatch, 
         if new_member:
             assert db.get_user_context(-1001, 43).joined_at is not None
             assert db.get_user_context(-1001, 43).normal_messages_seen == 0
+    finally:
+        db.close()
+
+
+def _chat(message_id, text, user_id=42):
+    return build_message_features(SimpleNamespace(
+        chat=SimpleNamespace(id=-1001), message_id=message_id,
+        from_user=SimpleNamespace(id=user_id), text=text,
+    ))
+
+
+def test_chatter_accounts_cannot_farm_reputation_or_normal_history(tmp_path):
+    db = Database(tmp_path / "db.sqlite")
+    db.connect()
+    db.migrate()
+    settings = replace(_settings(), reputation_credit_daily_limit=3)
+    try:
+        for text in ("晚上了", "出888", "哈哈哈", "睡了没？"):
+            assert _reputation_credit_block(db, settings, _chat(1, text)) == "short_message"
+        first = _chat(2, "今天有没有想我")
+        assert _reputation_credit_block(db, settings, first) is None
+        db.record_recent_user_message(first)
+        db.record_message_seen(first, reputation_delta=2, confirmed_normal=True)
+        assert _reputation_credit_block(db, settings, _chat(3, "今天有没有想我")) == "repeated_text"
+        assert _reputation_credit_block(db, settings, _chat(3, "今天有没有想我", user_id=43)) is None
+        for message_id, text in ((4, "这个插件怎么配置代理"), (5, "我这边更新以后能用了")):
+            current = _chat(message_id, text)
+            assert _reputation_credit_block(db, settings, current) is None
+            db.record_message_seen(current, reputation_delta=2, confirmed_normal=True)
+        assert _reputation_credit_block(db, settings, _chat(6, "明天再看看日志吧")) == "daily_credit_limit"
+        db.create_vote_session(
+            _chat(7, "收米", user_id=43), LocalDecision(DecisionAction.WITHDRAW_VOTE, "llm_spam", .8), 600)
+        assert _reputation_credit_block(db, settings, _chat(8, "另外请教一个问题", user_id=43)) == "open_vote"
+        assert db.get_user_context(-1001, 42).normal_messages_seen == 3
+    finally:
+        db.close()
+
+
+def test_profile_only_hits_reuse_the_users_open_profile_vote(tmp_path):
+    db = Database(tmp_path / "db.sqlite")
+    db.connect()
+    db.migrate()
+    profile_vote = LocalDecision(DecisionAction.WITHDRAW_VOTE, "visual_profile_advertising", .84)
+    try:
+        assert _merge_pending_profile_vote(db, _chat(1, "晚上了"), profile_vote) is profile_vote
+        session_id = db.create_vote_session(_chat(1, "晚上了"), profile_vote, 600)
+        merged = _merge_pending_profile_vote(db, _chat(2, "有没有人"), profile_vote)
+        assert (merged.action, merged.reason) == (DecisionAction.REVIEW, "profile_ad_vote_pending")
+        assert merged.metadata["open_vote_session_ids"] == [session_id]
+        message_vote = LocalDecision(DecisionAction.WITHDRAW_VOTE, "llm_spam", .8)
+        assert _merge_pending_profile_vote(db, _chat(3, "加我领福利"), message_vote) is message_vote
+        assert _merge_pending_profile_vote(db, _chat(4, "晚上了", user_id=43), profile_vote) is profile_vote
     finally:
         db.close()

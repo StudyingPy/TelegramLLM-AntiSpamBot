@@ -20,6 +20,20 @@
 
 ## Read-only Jev/MiMo/visual audit (2026-11-27 Hong Kong)
 
+- 11-28 case "咖啡猫" 5626221751 (`data/prod-audit-20261127/kafeimao*.py`): Bio-引流水聊号.
+  Bio "玳筏 https://t.me/qtuqtu" (玳筏=代发 homoglyph evades `_PROFILE_AD`), ~45 short chatter
+  msgs every 4-8 min from a ~15-phrase pool + "收888/出888/谁卖nft". Every message Jev .02-.28,
+  MiMo benign; +2 rep each -> score 100 after ~28 msgs (72h gate kept it untrusted). One
+  fingerprint vote stayed open ~5h until admin ban. Per-message LLM can't catch this; needs
+  account-level behavior+Bio check. Same night: 2 accounts repeating "没有复杂步骤轻松上手".
+  Label queue impact: all its allows enter `allow_then_banned` (no per-user collapse yet).
+- Fixed 11-28 (1/2/6): reputation credit gate `_reputation_credit_block` (>=5 alnum, no exact
+  clean_text repeat - clean_text drops digits, no open vote, <=10 credited/24h via
+  `processed_messages.normal`); `_PROFILE_AD_FOLD` homoglyphs in vision_routing; open
+  `visual_profile_advertising` vote -> later profile-only hits REVIEW `profile_ad_vote_pending`
+  (no new vote/notify); label queue max 2 per user. Replay of 咖啡猫: 9 credits/score 68 vs 44/100.
+  Still open: account-level "chatter + Bio" detector (suggestion 3), cross-account same text.
+
 - Reusable scripts (ignored): `data/prod-audit-20261127/analyze.py` (bot.db action_log
   layered by period x visual x update_type, released votes, later-banned users) and
   `jev_disagree.py` (jev-observations.db texts/Bio for Jev/MiMo disagreements). Run with
