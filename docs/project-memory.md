@@ -42,6 +42,8 @@
   10-min `get_chat_member` sweep) -> `close_votes_for_external_ban` => status
   `external_banned`, delete original+vote, action `external_ban_closed_vote` (no feedback;
   counted as later-ban by label desk). Delete-only by other bots stays undetectable.
+  Deployed 11-28 22:24 HK: prod HEAD `80ec968` (source `ffdca2c`), backup
+  `data/backups/pre-deploy-20261128-142416`; next rollout base `ffdca2c`, expected prod `80ec968`.
 
 - Reusable scripts (ignored): `data/prod-audit-20261127/analyze.py` (bot.db action_log
   layered by period x visual x update_type, released votes, later-banned users) and
