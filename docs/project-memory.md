@@ -33,6 +33,8 @@
   `visual_profile_advertising` vote -> later profile-only hits REVIEW `profile_ad_vote_pending`
   (no new vote/notify); label queue max 2 per user. Replay of 咖啡猫: 9 credits/score 68 vs 44/100.
   Still open: account-level "chatter + Bio" detector (suggestion 3), cross-account same text.
+  Deployed 11-28 21:17 HK: prod HEAD `c79a1bc` (source `aefbb0f`), backup
+  `data/backups/pre-deploy-20261128-131747`; next rollout base `aefbb0f`, expected prod `c79a1bc`.
 
 - Reusable scripts (ignored): `data/prod-audit-20261127/analyze.py` (bot.db action_log
   layered by period x visual x update_type, released votes, later-banned users) and
